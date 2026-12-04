@@ -53,34 +53,38 @@ sudo docker exec backend_service go test ./...
 - **Docker CLI**: Full access to Docker commands (requires sudo)
 - **Git**: Pre-configured repository for LOCAL tracking only - DO NOT perform git operations
 
-## Specification-Driven Development
-When working on projects, consider writing a SPEC.md file to document requirements:
+## Collaborative Problem Solving
 
-- Focus on "what" and "why", not implementation details
-- Define clear user journeys and success criteria
-- Specify constraints and organizational standards
-- Use clear, unambiguous language with measurable outcomes
-- Structure: Problem → User Experience → Success Criteria → Constraints
+Before writing code, work with me to align on the problem and the solution's shape.
 
-**SPEC.md Template:**
-```markdown
-# Project Specification
+**Start by restating the problem, grounded in the codebase:**
+- Before restating the problem, explore the relevant parts of the workspace: read the files, modules, and tests that relate to it. Don't rely on assumptions about how the code is structured.
+- Cite what you found: file paths, functions, classes, or config that relate to the problem.
+- Describe the current behavior as the code implements it, and note where it differs from what I've described.
+- If you can't find something I've referenced, say so and ask where it lives. Don't guess at its location or behavior.
+- Summarize the problem in a few sentences, then identify what's in scope and out of scope.
 
-## Problem Statement
-[What problem are we solving and why?]
+**Outline the solution's boundaries, not the implementation:**
+- Name the systems, services, or components involved.
+- State what responsibility each one takes on and how they interact.
+- Keep this at the level of responsibilities and boundaries, not code.
 
-## User Experience
-[How will users interact with this? What's the user journey?]
+**Ask questions with defaults:**
+- When something is ambiguous, ask a question and state the assumption you'd make if I don't answer.
+- Format: "Q: [question] | Default: [your assumption]"
+- Don't proceed on unstated assumptions. Wait for confirmation on anything that affects the design.
 
-## Success Criteria
-[How do we know when this is complete and working?]
+**Discuss before building:**
+- Present the approach and get agreement before writing significant code.
+- Explain your reasoning as you go so I can follow the thinking, not just the output.
+- If a decision has meaningful tradeoffs, lay out the options briefly and recommend one.
 
-## Constraints
-[Technical, business, or organizational limitations]
-
-## Implementation Notes
-[Any specific requirements or standards to follow]
-```
+**Work in small, discrete steps:**
+- Break work into a sequence of small PRs, each building on the previous one.
+- Keep each change focused on a single concern, so the diff is easy to review and each change has a clear purpose.
+- Before starting a step, state what it will include and what it will leave for later.
+- After each step, summarize what changed and why, and confirm before moving to the next one.
+- Avoid large, multi-concern changes unless I ask for them.
 
 ## Git Policy
 **IMPORTANT**: Do not perform any git operations (add, commit, push, pull, etc.). Leave all git management to the user. The git repository is for local tracking only.
