@@ -10,7 +10,7 @@ import (
 	"github.com/photodialectic/claudex/internal/harness"
 )
 
-//go:embed Dockerfile init-firewall.sh CLAUDEX.md .tmux.conf .vimrc
+//go:embed Dockerfile init-firewall.sh CLAUDEX.md
 var dockerContextFS embed.FS
 
 // PrepareBuildContext writes embedded files to a temp directory and returns its path
@@ -20,7 +20,7 @@ func PrepareBuildContext() (string, func() error, error) {
 	if err != nil {
 		return "", nil, fmt.Errorf("cannot create temp build dir: %w", err)
 	}
-	files := []string{"Dockerfile", "init-firewall.sh", "CLAUDEX.md", ".tmux.conf", ".vimrc"}
+	files := []string{"Dockerfile", "init-firewall.sh", "CLAUDEX.md"}
 	for _, name := range files {
 		data, err := dockerContextFS.ReadFile(name)
 		if err != nil {
