@@ -1,73 +1,62 @@
-FROM node:22
+# Base image provides the dev toolchain (Node, Go, Python venv, docker daemon
+# + CLI + compose plugin, gh, tmux, zsh, vim, bat/fd/fzf/direnv, etc.) plus its
+# root-user dotfiles. See https://github.com/photodialectic/dev-wksp.
+ARG DEV_WKSP_BASE=ghcr.io/photodialectic/dev-wksp:latest
+FROM ${DEV_WKSP_BASE}
 
-# install Docker’s official CLI only
+# dev-wksp runs as root and owns no "node" account. The rest of claudex
+# (config volumes, harness installs, sudoers) relies on a non-root `node`
+# user with uid 1000 and home /home/node, so recreate it here. Matching uid
+# 1000 keeps existing named volumes (previously owned node:node) working.
 USER root
-RUN apt-get update && apt-get install -y \
-      ca-certificates \
-      curl \
-      gnupg \
-      lsb-release \
-    && mkdir -p /etc/apt/keyrings \
-    && curl -fsSL https://download.docker.com/linux/debian/gpg \
-         | gpg --dearmor -o /etc/apt/keyrings/docker.gpg \
-    && echo \
-         "deb [arch=$(dpkg --print-architecture) signed-by=/etc/apt/keyrings/docker.gpg] \
-         https://download.docker.com/linux/debian \
-         $(lsb_release -cs) stable" \
-         > /etc/apt/sources.list.d/docker.list \
-    && apt-get update \
-    && apt-get install -y docker-ce-cli \
+RUN groupadd --gid 1000 --system node && \
+    useradd --uid 1000 --gid 1000 --create-home --home-dir /home/node --shell /bin/bash node && \
+    mkdir -p /usr/local/share/npm-global && \
+    chown -R node:node /usr/local/share
+
+# The firewall still needs ipset, the iproute2 family (iptables is present in
+# the base), and dnsutils for `dig`; dev-wksp does not ship those.
+RUN apt-get update && apt-get install -y --no-install-recommends \
+        iptables \
+        ipset \
+        iproute2 \
+        dnsutils \
     && rm -rf /var/lib/apt/lists/*
-ARG TZ
-ENV TZ="$TZ"
 
-# Install basic development tools and iptables/ipset
-RUN apt update && apt install -y less \
-  git \
-  procps \
-  sudo \
-  fzf \
-  zsh \
-  man-db \
-  unzip \
-  gnupg2 \
-  gh \
-  iptables \
-  ipset \
-  iproute2 \
-  dnsutils \
-  aggregate \
-  jq \
-  ripgrep \
-  fd-find \
-  socat \
-  tree \
-  tmux \
-  vim \
-  locales
+# dev-wksp manages its own dotfiles (via the tilde repo) and installs them
+# under /root, along with its bashrc/zshrc. Claudex runs as the node user, so it
+# mirrors whatever the base ships into /home/node rather than sourcing tilde
+# itself. This keeps dotfiles governed entirely in dev-wksp; claudex just
+# follows the base. vim-plug is included (no plugins fetched) for :PlugInstall.
+RUN mkdir -p /home/node/.vim/autoload && \
+    cp /root/.tilde/.vimrc /home/node/.vimrc && \
+    cp /root/.tilde/.tmux.conf /home/node/.tmux.conf && \
+    cp /root/.tilde/.screenrc /home/node/.screenrc && \
+    cp /root/.vim/autoload/plug.vim /home/node/.vim/autoload/plug.vim && \
+    cp /root/.bashrc /home/node/.bashrc && \
+    cp /root/.zshrc /home/node/.zshrc && \
+    chown -R node:node /home/node/.vim /home/node/.vimrc /home/node/.tmux.conf /home/node/.screenrc && \
+    chown node:node /home/node/.bashrc /home/node/.zshrc
 
-# Ensure default node user has access to /usr/local/share
-RUN mkdir -p /usr/local/share/npm-global && \
-  chown -R node:node /usr/local/share
+# dev-wksp's base ENV and /etc/profile.d/go.sh point GOPATH at /root/go, but
+# the node user cannot (and should not) write there. Point Go's caches at the
+# node user's home, and replace go.sh so even login shells (which source
+# /etc/profile.d/*.sh) keep GOPATH under /home/node instead of /root.
+ENV GOPATH=/home/node/go \
+    GOCACHE=/home/node/.cache/go-build \
+    GOMODCACHE=/home/node/go/pkg/mod
+RUN printf '%s\n' \
+      'export GOPATH=/home/node/go' \
+      'export GOCACHE=/home/node/.cache/go-build' \
+      'export GOMODCACHE=/home/node/go/pkg/mod' \
+      > /etc/profile.d/go.sh && \
+    mkdir -p /home/node/go /home/node/.cache/go-build /home/node/.local/bin && \
+    chown -R node:node /home/node/go /home/node/.cache /home/node/.local
 
-ARG USERNAME=node
-
-# Persist bash history.
-RUN SNIPPET="export PROMPT_COMMAND='history -a' && export HISTFILE=/commandhistory/.bash_history" \
-  && mkdir /commandhistory \
-  && touch /commandhistory/.bash_history \
-  && chown -R $USERNAME /commandhistory
-
-# Set `DEVCONTAINER` environment variable to help with orientation
-ENV DEVCONTAINER=true
-ENV TERM=tmux-256color
-ENV COLORTERM=truecolor
-ENV LANG=en_US.UTF-8
-ENV LC_ALL=en_US.UTF-8
-
-# Create workspace, context, and instructions directories and set permissions
+# Non-root user can write into its own home; keep /workspace and the agent
+# instruction dir writable for the session.
 RUN mkdir -p /workspace /context /home/node/instructions && \
-  chown -R node:node /workspace /context /home/node/instructions
+    chown -R node:node /workspace /context /home/node/instructions
 
 # Create agent config directories and set permissions (generated at build time
 # from the harness registry mount targets; see internal/harness.RenderDockerfileMountDirs).
@@ -77,46 +66,21 @@ RUN mkdir -p /workspace /context /home/node/instructions && \
 # (volumes are directories, so a file mountpoint is served via symlink).
 RUN ln -sfn /home/node/.claude-state/claude.json /home/node/.claude.json
 
-# Generate UTF-8 locale (fixes unicode/box drawing in TUIs)
-RUN sed -i 's/# en_US.UTF-8 UTF-8/en_US.UTF-8 UTF-8/' /etc/locale.gen && \
-    locale-gen
-
-WORKDIR /workspace
-
-RUN ARCH=$(dpkg --print-architecture) && \
-  wget "https://github.com/dandavison/delta/releases/download/0.18.2/git-delta_0.18.2_${ARCH}.deb" && \
-  dpkg -i "git-delta_0.18.2_${ARCH}.deb" && \
-  rm "git-delta_0.18.2_${ARCH}.deb"
+# Persist bash history outside the container image.
+RUN mkdir /commandhistory && \
+    touch /commandhistory/.bash_history && \
+    chown -R node /commandhistory
 
 # Set up non-root user
 USER node
 
+# The bashrc copied from dev-wksp sources env.sh + git-prompt.sh for
+# non-login shells. Add claudex's history persistence on top.
+RUN echo "export PROMPT_COMMAND='history -a' && export HISTFILE=/commandhistory/.bash_history" >> /home/node/.bashrc
+
 # Install global packages
 ENV NPM_CONFIG_PREFIX=/usr/local/share/npm-global
-ENV PATH=/home/node/.local/bin:/usr/local/share/npm-global/bin:$PATH
-
-# Set the default shell to bash rather than sh
-ENV SHELL=/bin/zsh
-
-# Default powerline10k theme
-RUN sh -c "$(wget -O- https://github.com/deluan/zsh-in-docker/releases/download/v1.2.0/zsh-in-docker.sh)" -- \
-  -p git \
-  -p fzf \
-  -a "source /usr/share/doc/fzf/examples/key-bindings.zsh" \
-  -a "source /usr/share/doc/fzf/examples/completion.zsh" \
-  -a "export PROMPT_COMMAND='history -a' && export HISTFILE=/commandhistory/.bash_history" \
-  -x
-
-# Prepend a tmux-aware guard to .zshrc to disable p10k inside tmux
-RUN sed -i 's|\[\[ -f ~/.p10k.zsh \]\] && source ~/.p10k.zsh|# p10k disabled here (handled below)|' /home/node/.zshrc && \
-    printf '%s\n' \
-  '# --- tmux simple prompt guard (must be at top) ---' \
-  'if [[ -n "$TMUX" ]]; then' \
-  '  PROMPT="%F{blue}%n@%m%f %F{cyan}%~%f %# "' \
-  '  RPROMPT=""' \
-  '  return 0' \
-  'fi' \
-  '' | cat - /home/node/.zshrc > /home/node/.zshrc.tmp && mv /home/node/.zshrc.tmp /home/node/.zshrc
+ENV PATH=/home/node/.local/bin:/usr/local/share/npm-global/bin:/home/node/go/bin:$PATH
 
 # Install CLI toolchain; one ARG+RUN layer per tool, generated at build time
 # from the harness registry (see internal/harness.RenderDockerfileLayers).
@@ -125,8 +89,6 @@ RUN sed -i 's|\[\[ -f ~/.p10k.zsh \]\] && source ~/.p10k.zsh|# p10k disabled her
 COPY CLAUDEX.md /workspace/CLAUDE.md
 COPY CLAUDEX.md /workspace/AGENTS.md
 COPY CLAUDEX.md /workspace/GEMINI.md
-COPY --chown=node:node .tmux.conf /home/node/.tmux.conf
-COPY --chown=node:node .vimrc /home/node/.vimrc
 
 # Copy and set up firewall script
 COPY init-firewall.sh /usr/local/bin/
@@ -139,3 +101,5 @@ RUN chmod +x /usr/local/bin/init-firewall.sh && \
       > /etc/sudoers.d/node-firewall && \
     chmod 0440 /etc/sudoers.d/node-firewall
 USER node
+
+WORKDIR /workspace
