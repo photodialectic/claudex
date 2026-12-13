@@ -42,6 +42,177 @@ sudo docker exec backend_service go test ./...
 - Follow the project's import/require patterns - don't do inline imports or requires
 - Respect existing formatting tools (prettier, black, gofmt, etc.)
 
+### Readability
+
+I care more about quickly parsing the code than about it being concise or clever. Readable code limits how much the reader has to hold in their head at once.
+
+- **Keep comprehensions and ternaries simple.** Use a list comprehension only for a quick filter or transform. When it has multiple conditions or steps, or spans multiple lines, write a plain for loop. Don't nest ternaries.
+- **Avoid else.** If/else makes the reader hold both branches in mind at once. Set a default first, then override it with an if. In functions, use early returns.
+- **Inline single-use constants.** A named constant at the top of a file is hard to read when it's used once or twice, because the reader has to look it up. If a value is used only once or twice, or is unlikely to change, put it inline.
+- **Name conditions before combining them.** When an if has multiple conditions, assign each one to a clearly named variable, then combine the variables in the if.
+
+#### Code Examples
+
+##### Avoid complex comprehensions and ternaries
+
+**JavaScript: nested ternary (bad)**
+
+```js
+const label = user.isAdmin ? 'admin' : user.isModerator ? 'moderator' : user.isBanned ? 'banned' : 'member';
+```
+
+**JavaScript: early returns (good)**
+
+```js
+function getRoleLabel(user) {
+  if (user.isAdmin) {
+    return 'admin';
+  }
+  if (user.isModerator) {
+    return 'moderator';
+  }
+  if (user.isBanned) {
+    return 'banned';
+  }
+  return 'member';
+}
+```
+
+**JavaScript: chained array methods doing multiple steps (bad)**
+
+```js
+const emails = users.filter(u => u.active).map(u => u.email).filter(e => e && !e.endsWith('@test.com')).map(e => e.toLowerCase());
+```
+
+**JavaScript: plain loop once the pipeline gets longer (good)**
+
+```js
+const emails = [];
+for (const user of users) {
+  if (!user.active) {
+    continue;
+  }
+  const email = user.email?.toLowerCase();
+  const isTestEmail = email?.endsWith('@test.com');
+  if (!email || isTestEmail) {
+    continue;
+  }
+  emails.push(email);
+}
+```
+
+A single quick filter or map is still fine: `const names = users.filter(u => u.active).map(u => u.name);`
+
+**Python: comprehension with multiple conditions and transforms (bad)**
+
+```python
+emails = [user.email.lower() for user in users if user.active and user.email and not user.email.endswith('@test.com')]
+```
+
+**Python: plain for loop once the logic has more than one step (good)**
+
+```python
+emails = []
+for user in users:
+    if not user.active or not user.email:
+        continue
+    email = user.email.lower()
+    is_test_email = email.endswith('@test.com')
+    if is_test_email:
+        continue
+    emails.append(email)
+```
+
+**Python: chained ternary (bad)**
+
+```python
+label = 'admin' if user.is_admin else 'moderator' if user.is_moderator else 'banned' if user.is_banned else 'member'
+```
+
+**Python: early returns (good)**
+
+```python
+def get_role_label(user):
+    if user.is_admin:
+        return 'admin'
+    if user.is_moderator:
+        return 'moderator'
+    if user.is_banned:
+        return 'banned'
+    return 'member'
+```
+
+A single quick filter is still fine: `names = [user.name for user in users if user.active]`
+
+##### Avoid else
+
+**JavaScript: if/else (bad)**
+
+```js
+function getDiscount(user) {
+  let discount;
+  if (user.isMember) {
+    discount = 0.1;
+  } else {
+    discount = 0;
+  }
+  return discount;
+}
+```
+
+**JavaScript: default, then override (good)**
+
+```js
+function getDiscount(user) {
+  let discount = 0;
+  if (user.isMember) {
+    discount = 0.1;
+  }
+  return discount;
+}
+```
+
+##### Inline single-use constants
+
+**JavaScript: named constant used once (bad)**
+
+```js
+const SLUG_PATTERN = /^[a-z0-9-]+$/;
+
+function isValidSlug(slug) {
+  return SLUG_PATTERN.test(slug);
+}
+```
+
+**JavaScript: value inline (good)**
+
+```js
+function isValidSlug(slug) {
+  return /^[a-z0-9-]+$/.test(slug);
+}
+```
+
+##### Name conditions before combining them
+
+**JavaScript: multiple conditions in one if (bad)**
+
+```js
+if (user.name === 'nick' && user.mood === 'happy' && !user.isMuted) {
+  greet(user);
+}
+```
+
+**JavaScript: named conditions (good)**
+
+```js
+const isNick = user.name === 'nick';
+const isHappy = user.mood === 'happy';
+const canBeGreeted = !user.isMuted;
+if (isNick && isHappy && canBeGreeted) {
+  greet(user);
+}
+```
+
 ## Security Guidelines
 - Always use `sudo` for Docker commands within the container
 - Never expose container ports unnecessarily
