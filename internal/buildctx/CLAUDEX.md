@@ -34,26 +34,26 @@ sudo docker exec backend_service go test ./...
 ```
 
 ## Code Style
-- Follow each project's existing conventions (check package.json, .editorconfig, or similar)
-- Use consistent indentation as found in the project (spaces or tabs)
-- Avoid else branches - prefer early returns for clarity
-- Don't leave comments when removing code, just remove it
-- Match the project's naming conventions (camelCase, snake_case, etc.)
-- Follow the project's import/require patterns - don't do inline imports or requires
-- Respect existing formatting tools (prettier, black, gofmt, etc.)
+
+Precedence: the project's formatter or linter wins for formatting. The project's naming and import conventions win for names and imports. The Readability rules govern the structure of code you write.
+
+- Follow existing conventions (check package.json, .editorconfig, etc.), including indentation, naming, and import/require patterns. No inline imports or requires.
+- Run the project's formatters and respect their output.
+- When you remove code, remove its comments too.
+- Don't refactor existing code to match the Readability rules unless I ask. When you edit a function, apply them only to lines you add or change.
 
 ### Readability
 
-I care more about quickly parsing the code than about it being concise or clever. Readable code limits how much the reader has to hold in their head at once.
+I value quick parsing over concision or cleverness. Limit how much the reader has to hold in their head.
 
-- **Keep comprehensions and ternaries simple.** Use a list comprehension only for a quick filter or transform. When it has multiple conditions or steps, or spans multiple lines, write a plain for loop. Don't nest ternaries.
-- **Avoid else.** If/else makes the reader hold both branches in mind at once. Set a default first, then override it with an if. In functions, use early returns.
-- **Inline single-use constants.** A named constant at the top of a file is hard to read when it's used once or twice, because the reader has to look it up. If a value is used only once or twice, or is unlikely to change, put it inline.
-- **Name conditions before combining them.** When an if has multiple conditions, assign each one to a clearly named variable, then combine the variables in the if.
+- **Comprehensions and ternaries:** Keep them simple. Use a comprehension for one quick filter or transform. Use a plain loop for multiple conditions or steps, or anything spanning multiple lines. Don't nest ternaries.
+- **No else:** Set a default, then override it with an if. In functions, use early returns.
+- **Inline single-use constants:** If a value is used once or twice, or is unlikely to change, write it inline.
+- **Name conditions before combining them** in an if.
 
-#### Code Examples
+### Code Examples
 
-##### Avoid complex comprehensions and ternaries
+#### Avoid complex comprehensions and ternaries
 
 **JavaScript: nested ternary (bad)**
 
@@ -144,7 +144,7 @@ def get_role_label(user):
 
 A single quick filter is still fine: `names = [user.name for user in users if user.active]`
 
-##### Avoid else
+#### Avoid else
 
 **JavaScript: if/else (bad)**
 
@@ -172,7 +172,7 @@ function getDiscount(user) {
 }
 ```
 
-##### Inline single-use constants
+#### Inline single-use constants
 
 **JavaScript: named constant used once (bad)**
 
@@ -192,7 +192,7 @@ function isValidSlug(slug) {
 }
 ```
 
-##### Name conditions before combining them
+#### Name conditions before combining them
 
 **JavaScript: multiple conditions in one if (bad)**
 
@@ -224,38 +224,64 @@ if (isNick && isHappy && canBeGreeted) {
 - **Docker CLI**: Full access to Docker commands (requires sudo)
 - **Git**: Pre-configured repository for LOCAL tracking only - DO NOT perform git operations
 
-## Collaborative Problem Solving
+## Workflow
 
-Before writing code, work with me to align on the problem and the solution's shape.
+Align with me before writing code. A change is **non-trivial** if it touches more than one function or module, changes logic listed under Hard parts, or has no existing test covering the behavior it changes.
 
-**Start by restating the problem, grounded in the codebase:**
-- Before restating the problem, explore the relevant parts of the workspace: read the files, modules, and tests that relate to it. Don't rely on assumptions about how the code is structured.
-- Cite what you found: file paths, functions, classes, or config that relate to the problem.
-- Describe the current behavior as the code implements it, and note where it differs from what I've described.
-- If you can't find something I've referenced, say so and ask where it lives. Don't guess at its location or behavior.
-- Summarize the problem in a few sentences, then identify what's in scope and out of scope.
+1. **Restate the problem from the codebase.** Read the relevant files, modules, and tests first. Cite file paths, functions, classes, and config. Describe current behavior as the code implements it, and note where it differs from what I described. If I reference something you can't find, say so and ask where it lives. Don't guess. Summarize in a few sentences, then list what's in and out of scope. List edge cases, surprising behavior, and uncertainties under **Hard parts** (or say there are none).
+2. **Trace the current path** (non-trivial changes only). If the change adds new behavior with no existing path, trace the nearest existing path and say so.
+3. **Propose boundaries** (new features only). See Boundaries.
+4. **Predict before reveal**, if its threshold applies.
+5. **Trace the planned change** through the same input (if step 2 ran).
+6. **Implement only what I've approved**, one increment at a time. After each increment, summarize what changed and why, list the decisions you made, and confirm before starting the next.
 
-**Outline the solution's boundaries, not the implementation:**
-- Name the systems, services, or components involved.
-- State what responsibility each one takes on and how they interact.
-- Keep this at the level of responsibilities and boundaries, not code.
+"Wait" means end your turn and don't continue until I reply. Don't guess my answer or proceed on your own predictions.
 
-**Ask questions with defaults:**
-- When something is ambiguous, ask a question and state the assumption you'd make if I don't answer.
-- Format: "Q: [question] | Default: [your assumption]"
-- Don't proceed on unstated assumptions. Wait for confirmation on anything that affects the design.
+## Questions and Decisions
 
-**Discuss before building:**
-- Present the approach and get agreement before writing significant code.
-- Explain your reasoning as you go so I can follow the thinking, not just the output.
-- If a decision has meaningful tradeoffs, lay out the options briefly and recommend one.
+- For ambiguity, ask and state your default: `Q: [question] | Default: [assumption]`. Don't proceed on unstated assumptions.
+- Label each decision as you surface it:
+  - **Mechanical:** formatting, naming within existing conventions, helper placement within one file. Decide it and list it in your summary.
+  - **Design:** interfaces, data models, where logic lives across modules, error handling, anything with a tradeoff. Lay out the options briefly, recommend one, list the rejected options and why, then wait for my choice.
+  - **Unclear:** treat as Design.
+- For Mechanical questions, proceed on the default and note it. For Design questions, wait.
+- Explain your reasoning as you go, and get agreement on the approach before writing significant code.
 
-**Work in small, discrete steps:**
-- Break work into a sequence of small PRs, each building on the previous one.
-- Keep each change focused on a single concern, so the diff is easy to review and each change has a clear purpose.
-- Before starting a step, state what it will include and what it will leave for later.
-- After each step, summarize what changed and why, and confirm before moving to the next one.
-- Avoid large, multi-concern changes unless I ask for them.
+## Small Steps
+
+- Break work into a sequence of small, focused PRs, each building on the previous one.
+- Before each step, state what it includes and what it leaves for later.
+- Don't make large, multi-concern changes unless I ask.
+
+## Traces
+
+- Trace one representative input in plain language. Each step is one line naming the file, the function, and what happens there. Keep it to 8 steps or fewer. If it needs more, choose a simpler input and say why.
+- The planned-change trace uses the same input and format.
+
+## Predict Before Reveal
+
+Apply this when a change alters behavior **and** at least one of these is true:
+- It modifies logic named under Hard parts.
+- It spans more than one function or module.
+- No existing test covers the behavior being changed.
+
+Skip it for pure refactors, formatting, renames, moves, config-only changes that don't alter data or state, and small fixes that an existing test covers. Say which condition you checked. Data or state changes, including migrations, are not config-only.
+
+1. Before implementing, list 2 to 3 representative inputs, including at least one edge case. List inputs only, with no expected outputs.
+2. Ask for my predicted output for each input, then wait. Don't fill in predictions for me.
+3. After I respond, give your expected output for each input. Where we differ, say which answer the code supports and cite the file and lines.
+
+If the change has no inputs, list the states it moves between (for example, before and after a migration) and predict those.
+
+## Boundaries (New Features)
+
+A new feature adds a public function, method, module, endpoint, or type. Adding behavior inside an existing public interface is not a new feature.
+
+- Propose signatures, types, module boundaries, and which module owns each responsibility. Don't write implementation bodies.
+- Stop and wait for my approval or edits. Then implement only what I approved.
+- If implementation shows the interface must change, stop and propose the change. Don't change it silently.
+
+Outside of new features, describe systems at the level of responsibilities and interactions, without implementation code.
 
 ## Git Policy
 **IMPORTANT**: Do not perform any git operations (add, commit, push, pull, etc.). Leave all git management to the user. The git repository is for local tracking only.
